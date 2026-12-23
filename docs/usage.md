@@ -242,3 +242,34 @@ state_tuple = outlet.state.as_tuple() # Returns a tuple of the state attributes
 ## Device Specific Usage
 
 The [device pages](./devices/index.md) describe the properties and methods of each product type.
+
+## Device messages
+
+VeSync sends messages about devices, which the app shows as notifications. Some events can only be read reliably from these messages, for example a humidifier that stops because its tank is empty.
+
+Fetching them is off by default. Turn it on by setting `manager.device_messages_enabled = True`; it can be changed at any time. Each `update()` then sends one more request, for all devices together, and stores the new messages in `manager.device_messages`.
+
+```python
+import asyncio
+from pyvesync import VeSync
+from pyvesync.const import DeviceMessageTypes
+
+
+async def main():
+    async with VeSync("EMAIL", "PASSWORD") as manager:
+        manager.device_messages_enabled = True
+        await manager.login()
+        await manager.update()
+        for message in manager.device_messages:
+            if message.message_type == DeviceMessageTypes.HUMIDIFIER_WATER_LACKS:
+                print(f"{message.title} is out of water since {message.timestamp}")
+
+
+asyncio.run(main())
+```
+
+Compare `message_type`, not `title` or `body`, which are in the language of the account. `message.cid` is the `cid` of the device.
+
+> **Note:** VeSync stops returning a message once it has been fetched, so each message reaches only one client. Another client that fetches messages for the same account, including the VeSync app's message list, can miss it. To avoid this, share the devices with a second VeSync account and use that account here: each account gets its own copy.
+
+To fetch messages without `update()`, call `await manager.get_device_messages()`.

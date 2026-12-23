@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from dataclasses import MISSING, fields
+from datetime import UTC, datetime
 from pathlib import Path
 from time import monotonic
 from typing import TYPE_CHECKING, Self
@@ -18,6 +19,7 @@ from pyvesync.const import (
     API_TOKEN_KEYS,
     DEFAULT_REGION,
     DEFAULT_TZ,
+    DEVICE_MESSAGES_WINDOW,
     MAX_API_REAUTH_RETRIES,
     REAUTH_WINDOW_SECONDS,
     REGION_API_MAP,
@@ -25,6 +27,11 @@ from pyvesync.const import (
     ConnectionStatus,
 )
 from pyvesync.device_container import DeviceContainer
+from pyvesync.models.message_models import (
+    DeviceMessage,
+    RequestUnreadMessagesModel,
+    ResponseUnreadMessagesModel,
+)
 from pyvesync.models.vesync_models import (
     FirmwareDeviceItemModel,
     RequestDeviceListModel,
@@ -62,6 +69,7 @@ class VeSync:  # pylint: disable=function-redefined
         '_close_session',
         '_debug',
         '_device_container',
+        '_device_messages',
         '_reauth_limit_logged',
         '_reauth_lock',
         '_reauth_runs',
@@ -70,6 +78,8 @@ class VeSync:  # pylint: disable=function-redefined
         '_reauth_window_start',
         '_redact',
         '_retry_rejection_logged',
+        '_seen_message_ids',
+        'device_messages_enabled',
         'enabled',
         'in_process',
         'language',
@@ -123,6 +133,10 @@ class VeSync:  # pylint: disable=function-redefined
             time_zone (str): Time zone sent with requests, from the `time_zone`
                 argument
             enabled (bool): True if logged in to VeSync, False if not
+            device_messages_enabled (bool): Whether `update()` also fetches the
+                unread device messages into `device_messages`. Off by default,
+                because VeSync returns each message only once.
+                Can be changed at any time.
 
         Note:
             This class is a context manager, use `async with VeSync() as manager:`
@@ -163,6 +177,9 @@ class VeSync:  # pylint: disable=function-redefined
         self.in_process = False
         self.measure_unit: str | None = None
         self._device_container: DeviceContainer = DeviceContainer()
+        self.device_messages_enabled = False
+        self._device_messages: list[DeviceMessage] = []
+        self._seen_message_ids: set[str] = set()
 
         # Initialize authentication manager
         self._auth = VeSyncAuth(
@@ -181,6 +198,17 @@ class VeSync:  # pylint: disable=function-redefined
             for methods and properties.
         """
         return self._device_container
+
+    @property
+    def device_messages(self) -> list[DeviceMessage]:
+        """Return the device messages that were new in the last `update()`.
+
+        The list is replaced by each `update()`, so each message appears in it
+        once. It stays empty while `device_messages_enabled` is False. The first
+        update can return messages from before the manager was created; compare
+        `DeviceMessage.timestamp` to skip them.
+        """
+        return list(self._device_messages)
 
     @property
     def auth(self) -> VeSyncAuth:
@@ -427,7 +455,9 @@ class VeSync:  # pylint: disable=function-redefined
 
         Pulls devices list from VeSync and instantiates any new devices, then
         updates the state of every device. Devices are stored in
-        `manager.devices`, a `DeviceContainer`.
+        `manager.devices`, a `DeviceContainer`. If `device_messages_enabled` is
+        True, new device messages are then stored in `manager.device_messages`;
+        an error fetching them is logged and doesn't fail the update.
 
         Raises:
             VeSyncInvalidCredentialsError: If automatic re-login stopped because
@@ -437,6 +467,7 @@ class VeSync:  # pylint: disable=function-redefined
             VeSyncServerError: If the device list request returns a server error
                 or can't reach the API.
         """
+        self._device_messages = []
         self._raise_if_reauth_stopped()
         if not self.enabled:
             logger.error('Not logged in to VeSync')
@@ -444,6 +475,96 @@ class VeSync:  # pylint: disable=function-redefined
         await self.get_devices()
 
         await self.update_all_devices()
+
+        if self.device_messages_enabled:
+            await self._update_device_messages()
+
+    async def _update_device_messages(self) -> None:
+        """Store the messages that no earlier update returned."""
+        try:
+            messages = await self.get_device_messages()
+        except VeSyncError as exc:
+            if isinstance(exc, VeSyncInvalidCredentialsError) and self._reauth_stopped:
+                raise
+            logger.warning('Error getting device messages: %s', exc)
+            return
+        self._device_messages = [
+            message
+            for message in messages
+            if message.message_id not in self._seen_message_ids
+        ]
+        # Guards against the API returning a message again within the window.
+        self._seen_message_ids = {message.message_id for message in messages}
+
+    async def get_device_messages(
+        self, since: datetime | None = None
+    ) -> list[DeviceMessage]:
+        """Get the unread messages VeSync sent about the account's devices.
+
+        These are the messages the VeSync app shows as notifications, for
+        example when a humidifier stops because its tank is empty. One request
+        covers all devices. This method works whether or not
+        `device_messages_enabled` is set and doesn't change `device_messages`.
+
+        Args:
+            since (datetime | None): Only get messages sent after this time. A
+                value without a time zone is taken as local time. By default,
+                the last 24 hours.
+
+        Returns:
+            list[DeviceMessage]: The unread messages, oldest first.
+
+        Raises:
+            VeSyncAPIResponseError: If the API response is invalid or an error.
+
+        Note:
+            VeSync stops returning a message once it has been fetched, so each
+            message reaches only one client. Another client that fetches
+            messages for the same account can miss it. An account the device is
+            shared with gets its own copy.
+        """
+        if since is None:
+            since = datetime.now(UTC) - DEVICE_MESSAGES_WINDOW
+        resp_dict, _ = await self.async_call_api(
+            '/cloud/v2/push/getUnReadMessagesByUserV2',
+            'post',
+            headers=Helpers.req_header_bypass(),
+            json_object=RequestUnreadMessagesModel(
+                accountID=self.account_id,
+                timeZone=self.time_zone,
+                token=self.token,
+                userCountryCode=self.country_code,
+                startTimestamp=int(since.timestamp() * 1000),
+            ),
+        )
+        if resp_dict is None:
+            raise VeSyncAPIResponseError(
+                'Error receiving response to device messages request'
+            )
+        # An error response can have no result, so check it before parsing.
+        code = resp_dict.get('code')
+        if code != 0:
+            error_info = ErrorCodes.get_error_info(code, resp_dict.get('msg'))
+            msg = f'Error in device messages response: {error_info.message}'
+            raise VeSyncAPIResponseError(msg)
+        response = Helpers.model_maker(
+            logger, ResponseUnreadMessagesModel, 'get_device_messages', resp_dict
+        )
+        if response is None:
+            raise VeSyncAPIResponseError('Invalid device messages response')
+        messages = [
+            DeviceMessage(
+                message_id=item.messageId,
+                message_type=item.msgType,
+                cid=item.deviceId,
+                title=item.title,
+                body=item.body,
+                timestamp=datetime.fromtimestamp(item.messageTimestamp / 1000, UTC),
+            )
+            for notification in response.result.deviceNotificationArr
+            for item in notification.messageArr
+        ]
+        return sorted(messages, key=lambda message: message.timestamp)
 
     async def update_all_devices(self) -> None:
         """Run `get_details()` for each device and update state.

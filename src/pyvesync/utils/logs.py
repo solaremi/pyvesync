@@ -123,6 +123,8 @@ class LibraryLogger:
         - terminalId
         - nickName
         - account_id
+        - sessionId
+        - homeName
 
         Args:
             stringvalue (str): The input string potentially containing
@@ -149,6 +151,8 @@ class LibraryLogger:
                     r'(?<=deviceId":\s")|'
                     r'(?<=terminalId":\s")|'
                     r'(?<=nickName":\s")|'
+                    r'(?<=sessionId":\s")|'
+                    r'(?<=homeName":\s")|'
                     r'(?<=token\s)|'
                     r'(?<=authorizeCode\s)|'
                     r'(?<=account_id\s))'

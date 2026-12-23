@@ -169,7 +169,7 @@ Login API Exceptions - `login()` returns `True` or raises one of these:
 - [VeSyncLoginError][pyvesync.utils.errors.VeSyncLoginError] - The login failed. Other errors during login, such as a rate limit or a non-200 status code, are also raised as `VeSyncLoginError`.
 - [VeSyncInvalidCredentialsError][pyvesync.utils.errors.VeSyncInvalidCredentialsError] - A `VeSyncLoginError` raised when the username or password is incorrect. During an automatic re-login it also stops further re-logins until `login()` succeeds.
 - [VeSyncServerError][pyvesync.utils.errors.VeSyncServerError] - The API returned a server error, or could not be reached.
-- [VeSyncAPIResponseError][pyvesync.utils.errors.VeSyncAPIResponseError] - The response from the API was not in an expected format. This is raised only by `login()`, `get_devices()` and `check_firmware()`.
+- [VeSyncAPIResponseError][pyvesync.utils.errors.VeSyncAPIResponseError] - The response from the API was not in an expected format. This is raised only by `login()`, `get_devices()`, `check_firmware()` and `get_device_messages()`.
 
 Where errors are handled by the library:
 

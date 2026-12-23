@@ -13,6 +13,7 @@ The `bypass_models` module contains the generic request and response models for 
 - [Base Models](#base-models)
 - [Bypass Models](#bypass-models)
 - [VeSync General API Models](#vesync-general-api-models)
+- [Device Message Models](#device-message-models)
 - [Bulb Models](#bulb-models)
 - [Fan Models](#fan-models)
 - [Humidifier Models](#humidifier-models)
@@ -70,6 +71,24 @@ The `bypass_models` module contains the generic request and response models for 
 ## VeSync General API Models
 
 ::: pyvesync.models.vesync_models
+    options:
+        show_signature_annotations: true
+        show_submodules: false
+        heading_level: 3
+        signature_crossrefs: true
+        show_root_heading: false
+        show_category_heading: true
+        show_root_toc_entry: true
+        inherited_members: false
+        show_source: true
+        filters:
+        - "!^Config$"
+        - "!^__.*"
+        - "!^_.*"
+
+## Device Message Models
+
+::: pyvesync.models.message_models
     options:
         show_signature_annotations: true
         show_submodules: false

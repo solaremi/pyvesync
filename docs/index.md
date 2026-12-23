@@ -382,7 +382,7 @@ Most exceptions are raised to the user and must be handled by the user. The cust
 - [`VeSyncServerError`][pyvesync.utils.errors.VeSyncServerError] - The API returned a code indicating there is a server-side error, or the request could not reach the API or timed out.
 - [`VeSyncRateLimitError`][pyvesync.utils.errors.VeSyncRateLimitError] - The API's rate limit has been exceeded.
 - [`VeSyncAPIStatusCodeError`][pyvesync.utils.errors.VeSyncAPIStatusCodeError] - The API returned a non-200 status code.
-- [`VeSyncAPIResponseError`][pyvesync.utils.errors.VeSyncAPIResponseError] - The response from the API was not in an expected format. This is raised only by `login()`, `get_devices()` and `check_firmware()`.
+- [`VeSyncAPIResponseError`][pyvesync.utils.errors.VeSyncAPIResponseError] - The response from the API was not in an expected format. This is raised only by `login()`, `get_devices()`, `check_firmware()` and `get_device_messages()`.
 
 Connection errors and timeouts are raised as [`VeSyncServerError`][pyvesync.utils.errors.VeSyncServerError], with the aiohttp exception chained as its cause. An `aiohttp.ClientResponseError` is re-raised unchanged.
 

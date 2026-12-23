@@ -178,7 +178,7 @@ Most exceptions are raised to the user and must be handled by the user. The cust
 - `VeSyncServerError` - The API returned a code indicating there is a server-side error, or the request could not reach the API or timed out.
 - `VeSyncRateLimitError` - The API's rate limit has been exceeded.
 - `VeSyncAPIStatusCodeError` - The API returned a non-200 status code.
-- `VeSyncAPIResponseError` - The response from the API was not in an expected format. This is raised only by `login()`, `get_devices()` and `check_firmware()`.
+- `VeSyncAPIResponseError` - The response from the API was not in an expected format. This is raised only by `login()`, `get_devices()`, `check_firmware()` and `get_device_messages()`.
 
 Connection errors and timeouts are raised as `VeSyncServerError`, with the aiohttp exception chained as its cause. An `aiohttp.ClientResponseError` is re-raised unchanged.
 

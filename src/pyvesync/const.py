@@ -30,6 +30,7 @@ from __future__ import annotations
 import platform
 import uuid
 from dataclasses import dataclass
+from datetime import timedelta
 from enum import Enum, IntEnum, StrEnum
 from random import randint
 from types import MappingProxyType
@@ -40,6 +41,8 @@ MAX_API_REAUTH_RETRIES = 3
 """Most re-logins after a rejected token within `REAUTH_WINDOW_SECONDS`."""
 REAUTH_WINDOW_SECONDS = 300
 """Window for `MAX_API_REAUTH_RETRIES`; the count starts over once it passes."""
+DEVICE_MESSAGES_WINDOW = timedelta(hours=24)
+"""Age of the oldest message `VeSync.get_device_messages()` asks for by default."""
 API_TOKEN_KEYS = ('token', 'tk')
 """Request body (`token`) and header (`tk`) keys that carry the login token."""
 DEVICE_JSON_REDACT_KEYS = ('cid', 'device_name')
@@ -99,6 +102,21 @@ returns use this id when the response has none, or when they cancel a timer with
 a known id, as the VeSync app does. These devices hold one timer slot: a second add
 replaces the running timer (id 1), and deleting id 1 with no timer returns success.
 """
+
+
+class DeviceMessageTypes(StrEnum):
+    """Codes of the messages VeSync sends about devices.
+
+    Only codes seen in API responses are listed. `DeviceMessage.message_type`
+    holds any other code as a plain string.
+
+    Attributes:
+        HUMIDIFIER_TANK_LIFTED: The water tank was lifted.
+        HUMIDIFIER_WATER_LACKS: The humidifier stopped because the tank is empty.
+    """
+
+    HUMIDIFIER_TANK_LIFTED = 'humidifier:device:tankHasBeenLifted'
+    HUMIDIFIER_WATER_LACKS = 'humidifier:device:stopWorkingCauseLackWater'
 
 
 class TimeUnits(StrEnum):
